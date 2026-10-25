@@ -47,16 +47,6 @@ Aplicación móvil oficial de **EventHive** para el control de accesos, validaci
 
 ---
 
-## 🌐 Conexión Backend
-
-- **Base URL**: `https://eventhive-backend-p903.onrender.com`
-- **Login**: `POST /api/auth/login`
-- **Check-in**: `POST /api/boletos/checkin/{codigoQR}`
-- **Sesión actual**: `GET /api/auth/me`
-- **Logout**: `POST /api/auth/logout`
-
----
-
 ## 📱 Instalación y Ejecución
 
 ```bash

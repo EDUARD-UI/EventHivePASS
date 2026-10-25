@@ -7,16 +7,17 @@ import '../models/checkin_models.dart';
 import '../services/api_service.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/checkin_modal.dart';
+import '../widgets/sweet_alert.dart';
 import 'login_screen.dart';
 
 class ScannerScreen extends StatefulWidget {
   final String userEmail;
-  final String userRole;
+  final String? userRole;
 
   const ScannerScreen({
     super.key,
     required this.userEmail,
-    required this.userRole,
+    this.userRole,
   });
 
   @override
@@ -149,69 +150,6 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
     } catch (_) {}
   }
 
-  void _showManualEntryDialog() {
-    final textController = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
-          'Ingreso Manual de Código',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-          ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Ingresa el código alfanumérico del boleto tal como aparece en el comprobante.',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: textController,
-              autofocus: true,
-              textCapitalization: TextCapitalization.characters,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
-                color: AppColors.primaryLight,
-              ),
-              decoration: const InputDecoration(
-                hintText: 'Ej. BOL-001-ABC',
-                prefixIcon: Icon(Icons.pin_rounded, color: AppColors.primary),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar', style: TextStyle(color: AppColors.textMuted)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final code = textController.text.trim();
-              Navigator.of(ctx).pop();
-              if (code.isNotEmpty) {
-                _processTicketCode(code);
-              }
-            },
-            child: const Text('Validar'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _showHistoryBottomSheet() {
     showModalBottomSheet(
       context: context,
@@ -308,6 +246,10 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                                     ? AppColors.warning
                                     : AppColors.error;
 
+                            final localityText = item.localidad != null && item.localidad!.isNotEmpty
+                                ? item.localidad!
+                                : 'General';
+
                             return ListTile(
                               leading: CircleAvatar(
                                 backgroundColor: color.withValues(alpha: 0.15),
@@ -322,11 +264,11 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                                 ),
                               ),
                               title: Text(
-                                item.qrCode,
+                                'Localidad: $localityText',
                                 style: const TextStyle(
-                                  fontFamily: 'monospace',
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14,
+                                  color: Colors.white,
                                 ),
                               ),
                               subtitle: Text(
@@ -359,26 +301,13 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
   }
 
   Future<void> _handleLogout() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('¿Cerrar Sesión?'),
-        content: const Text(
-          'Tendrás que volver a ingresar tus credenciales para escanear boletos.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar', style: TextStyle(color: AppColors.textMuted)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Cerrar Sesión', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
+    final confirm = await SweetAlert.showConfirm(
+      context,
+      title: '¿Cerrar Sesión?',
+      message: 'Tendrás que volver a ingresar tus credenciales para escanear boletos.',
+      confirmBtnText: 'Cerrar Sesión',
+      cancelBtnText: 'Cancelar',
+      confirmBtnColor: AppColors.error,
     );
 
     if (confirm == true) {
@@ -481,9 +410,9 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          const Row(
                             children: [
-                              const Text(
+                              Text(
                                 'Eventhive',
                                 style: TextStyle(
                                   fontSize: 16,
@@ -491,35 +420,12 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                                   color: Colors.white,
                                 ),
                               ),
-                              const Text(
+                              Text(
                                 'PASS',
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w900,
                                   color: AppColors.primary,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                    color: AppColors.primary.withValues(alpha: 0.4),
-                                    width: 0.8,
-                                  ),
-                                ),
-                                child: Text(
-                                  widget.userRole.isNotEmpty ? widget.userRole : 'OPERADOR',
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primaryLight,
-                                  ),
                                 ),
                               ),
                             ],
@@ -667,45 +573,24 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                     ),
                     const SizedBox(height: 14),
 
-                    // Quick Action Buttons
-                    Row(
-                      children: [
-                        // Manual Entry Button
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _showManualEntryDialog,
-                            icon: const Icon(Icons.keyboard_rounded, size: 18),
-                            label: const Text('Código Manual'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.textPrimary,
-                              side: const BorderSide(color: AppColors.border),
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
+                    // Quick Action Button (Historial)
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _showHistoryBottomSheet,
+                        icon: const Icon(Icons.history_rounded, size: 20),
+                        label: const Text('Historial de Escaneos'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.surfaceElevated,
+                          foregroundColor: AppColors.textPrimary,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: const BorderSide(color: AppColors.border),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        // History Button
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: _showHistoryBottomSheet,
-                            icon: const Icon(Icons.history_rounded, size: 18),
-                            label: const Text('Historial'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.surfaceElevated,
-                              foregroundColor: AppColors.textPrimary,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                side: const BorderSide(color: AppColors.border),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ],
                 ),

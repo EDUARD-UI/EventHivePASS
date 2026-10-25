@@ -106,12 +106,68 @@ class ApiService {
       final bool isSuccess = body['success'] == true;
       final String mensaje = body['mensaje'] ?? (isSuccess ? 'Boleto válido' : 'Boleto rechazado');
 
+      String? localidad;
+      String? evento;
+      String? nombreComprador;
+
+      // Intentar extraer datos del boleto desde la respuesta
+      if (body['data'] != null && body['data'] is Map<String, dynamic>) {
+        final data = body['data'] as Map<String, dynamic>;
+
+        // Localidad
+        if (data['localidad'] is Map) {
+          localidad = data['localidad']['nombre']?.toString();
+        } else if (data['localidad'] != null) {
+          localidad = data['localidad']?.toString();
+        } else if (data['localidadNombre'] != null) {
+          localidad = data['localidadNombre']?.toString();
+        }
+
+        // Evento
+        if (data['evento'] is Map) {
+          evento = data['evento']['titulo']?.toString() ?? data['evento']['nombre']?.toString();
+        } else if (data['evento'] != null) {
+          evento = data['evento']?.toString();
+        } else if (data['eventoTitulo'] != null) {
+          evento = data['eventoTitulo']?.toString();
+        }
+
+        // Comprador
+        if (data['usuario'] is Map) {
+          nombreComprador = data['usuario']['nombre']?.toString();
+        } else if (data['cliente'] is Map) {
+          nombreComprador = data['cliente']['nombre']?.toString();
+        } else if (data['comprador'] != null) {
+          nombreComprador = data['comprador']?.toString();
+        }
+      }
+
+      // Si el QR viene en formato JSON o con metadatos embebidos
+      if (localidad == null && cleanQr.startsWith('{') && cleanQr.endsWith('}')) {
+        try {
+          final qrJson = jsonDecode(cleanQr);
+          if (qrJson is Map) {
+            localidad ??= qrJson['localidad']?.toString() ?? qrJson['localidadNombre']?.toString();
+            evento ??= qrJson['evento']?.toString() ?? qrJson['eventoTitulo']?.toString();
+            nombreComprador ??= qrJson['nombre']?.toString() ?? qrJson['comprador']?.toString();
+          }
+        } catch (_) {}
+      }
+
+      // Si el backend no envía localidad pero el tiquete es válido, asignar por defecto 'General'
+      if (isSuccess && (localidad == null || localidad.isEmpty)) {
+        localidad = 'General';
+      }
+
       return CheckinResult(
         isSuccess: (response.statusCode >= 200 && response.statusCode < 300) && isSuccess,
         message: mensaje,
         qrCode: cleanQr,
         timestamp: DateTime.now(),
         statusCode: response.statusCode,
+        localidad: localidad,
+        evento: evento,
+        nombreComprador: nombreComprador,
       );
     } on SocketException {
       return CheckinResult(

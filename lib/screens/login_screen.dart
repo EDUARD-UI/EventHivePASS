@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../services/api_service.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/sweet_alert.dart';
 import 'scanner_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -42,7 +43,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       AppToast.show(
         context,
-        message: '¡Bienvenido! Sesión iniciada como ${response.rol.isEmpty ? 'Operador' : response.rol}',
+        message: '¡Bienvenido! Has iniciado sesión correctamente',
         type: ToastType.success,
       );
 
@@ -50,17 +51,15 @@ class _LoginScreenState extends State<LoginScreen> {
         MaterialPageRoute(
           builder: (_) => ScannerScreen(
             userEmail: response.correo,
-            userRole: response.rol,
           ),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      AppToast.show(
+      await SweetAlert.showError(
         context,
-        message: e.toString(),
-        type: ToastType.error,
-        duration: const Duration(seconds: 4),
+        title: 'Error de Autenticación',
+        message: 'Credenciales incorrectas',
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -306,31 +305,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Info footer
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.verified_user_outlined,
-                          color: AppColors.textMuted,
-                          size: 16,
-                        ),
-                        SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            'Conexión segura con API EventHive',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ),

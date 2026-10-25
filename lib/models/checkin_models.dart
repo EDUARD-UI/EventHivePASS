@@ -4,6 +4,9 @@ class CheckinResult {
   final String qrCode;
   final DateTime timestamp;
   final int? statusCode;
+  final String? localidad;
+  final String? evento;
+  final String? nombreComprador;
 
   CheckinResult({
     required this.isSuccess,
@@ -11,6 +14,9 @@ class CheckinResult {
     required this.qrCode,
     required this.timestamp,
     this.statusCode,
+    this.localidad,
+    this.evento,
+    this.nombreComprador,
   });
 
   bool get isAlreadyUsed =>
