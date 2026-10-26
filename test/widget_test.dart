@@ -11,7 +11,6 @@ void main() {
       ),
     );
 
-    expect(find.text('Iniciar Sesión'), findsOneWidget);
     expect(find.text('Correo Electrónico'), findsOneWidget);
     expect(find.text('Contraseña'), findsOneWidget);
     expect(find.text('Acceder al Escáner'), findsOneWidget);

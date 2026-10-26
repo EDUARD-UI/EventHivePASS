@@ -110,14 +110,39 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
           }
         },
       );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        await SweetAlert.showWarning(
+          context,
+          title: 'Sesión no Autorizada',
+          message: 'Tu sesión ha expirado o no cuentas con permisos para validar boletos en este evento. Por favor, inicia sesión nuevamente.',
+          confirmBtnText: 'Iniciar Sesión',
+        );
+        if (mounted) {
+          await ApiService.logout();
+          if (mounted) {
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (_) => const LoginScreen()),
+            );
+          }
+        }
+      } else {
+        await SweetAlert.showError(
+          context,
+          title: 'Error de Validación',
+          message: e.message,
+        );
+      }
+      if (mounted) setState(() => _isProcessingScan = false);
     } catch (e) {
       if (!mounted) return;
-      AppToast.show(
+      await SweetAlert.showError(
         context,
-        message: 'Error al procesar: $e',
-        type: ToastType.error,
+        title: 'Error al Procesar',
+        message: e.toString(),
       );
-      setState(() => _isProcessingScan = false);
+      if (mounted) setState(() => _isProcessingScan = false);
     }
   }
 

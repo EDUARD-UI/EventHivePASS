@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/login_screen.dart';
 import 'screens/scanner_screen.dart';
-import 'services/auth_storage.dart';
+import 'screens/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,44 +18,40 @@ void main() async {
     ),
   );
 
-  // Check persisted session
-  final bool isLoggedIn = await AuthStorage.hasValidSession();
-  final String? email = await AuthStorage.getEmail();
-  final String? role = await AuthStorage.getRole();
-
-  runApp(
-    EventhivePassApp(
-      initialIsLoggedIn: isLoggedIn,
-      userEmail: email ?? '',
-      userRole: role ?? '',
-    ),
-  );
+  runApp(const EventhivePassApp());
 }
 
 class EventhivePassApp extends StatelessWidget {
-  final bool initialIsLoggedIn;
-  final String userEmail;
-  final String userRole;
+  final bool? initialIsLoggedIn;
+  final String? userEmail;
+  final String? userRole;
 
   const EventhivePassApp({
     super.key,
-    required this.initialIsLoggedIn,
-    required this.userEmail,
-    required this.userRole,
+    this.initialIsLoggedIn,
+    this.userEmail,
+    this.userRole,
   });
 
   @override
   Widget build(BuildContext context) {
+    Widget homeWidget;
+    if (initialIsLoggedIn == true) {
+      homeWidget = ScannerScreen(
+        userEmail: userEmail ?? '',
+        userRole: userRole,
+      );
+    } else if (initialIsLoggedIn == false) {
+      homeWidget = const LoginScreen();
+    } else {
+      homeWidget = const SplashScreen();
+    }
+
     return MaterialApp(
       title: 'EventhivePASS',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
-      home: initialIsLoggedIn
-          ? ScannerScreen(
-              userEmail: userEmail,
-              userRole: userRole,
-            )
-          : const LoginScreen(),
+      home: homeWidget,
     );
   }
 }

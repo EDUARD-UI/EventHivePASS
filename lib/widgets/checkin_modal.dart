@@ -108,14 +108,14 @@ class _CheckinModalState extends State<CheckinModal> with SingleTickerProviderSt
             : '¡Acceso Denegado!';
 
     final fullDateFormat = DateFormat('dd/MM/yyyy • hh:mm:ss a');
+    final screenHeight = MediaQuery.of(context).size.height;
 
     return Center(
       child: Material(
         color: Colors.transparent,
         child: Container(
-          width: 390,
-          margin: const EdgeInsets.symmetric(horizontal: 20),
-          padding: const EdgeInsets.fromLTRB(22, 28, 22, 22),
+          constraints: const BoxConstraints(maxWidth: 390),
+          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(26),
@@ -136,9 +136,14 @@ class _CheckinModalState extends State<CheckinModal> with SingleTickerProviderSt
               ),
             ],
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: screenHeight * 0.85),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
               // SweetAlert2 Circular Icon with Elastic Animation
               ScaleTransition(
                 scale: _scaleAnimation,
@@ -285,7 +290,9 @@ class _CheckinModalState extends State<CheckinModal> with SingleTickerProviderSt
           ),
         ),
       ),
-    );
+    ),
+  ),
+);
   }
 
   Widget _buildDetailRow({

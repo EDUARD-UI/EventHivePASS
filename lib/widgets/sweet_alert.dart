@@ -33,7 +33,7 @@ class SweetAlert extends StatefulWidget {
     this.confirmBtnColor,
   });
 
-  /// Muestra una alerta estilo SweetAlert2 animada
+  /// Muestra una alerta estilo SweetAlert2 con animación elástica y diseño responsivo
   static Future<bool?> show(
     BuildContext context, {
     required SweetAlertType type,
@@ -52,8 +52,8 @@ class SweetAlert extends StatefulWidget {
       barrierDismissible: barrierDismissible,
       barrierLabel: 'SweetAlert',
       barrierColor: Colors.black.withValues(alpha: 0.72),
-      transitionDuration: const Duration(milliseconds: 320),
-      pageBuilder: (ctx, anim1, anim2) {
+      transitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
         return PopScope(
           canPop: barrierDismissible,
           child: SweetAlert(
@@ -64,23 +64,30 @@ class SweetAlert extends StatefulWidget {
             confirmBtnText: confirmBtnText,
             cancelBtnText: cancelBtnText,
             onConfirm: () {
-              Navigator.of(ctx).pop(true);
+              if (Navigator.of(dialogContext, rootNavigator: true).canPop()) {
+                Navigator.of(dialogContext, rootNavigator: true).pop(true);
+              }
               onConfirm?.call();
             },
             onCancel: () {
-              Navigator.of(ctx).pop(false);
+              if (Navigator.of(dialogContext, rootNavigator: true).canPop()) {
+                Navigator.of(dialogContext, rootNavigator: true).pop(false);
+              }
               onCancel?.call();
             },
             confirmBtnColor: confirmBtnColor,
           ),
         );
       },
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        final curveValue = Curves.easeOutBack.transform(anim1.value);
+      transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
+        final isReverse = animation.status == AnimationStatus.reverse;
+        final curve = isReverse ? Curves.easeInCubic : Curves.easeOutBack;
+        final curvedValue = curve.transform(animation.value);
+
         return Transform.scale(
-          scale: curveValue,
+          scale: (0.75 + (0.25 * curvedValue)).clamp(0.0, 1.2),
           child: Opacity(
-            opacity: anim1.value.clamp(0.0, 1.0),
+            opacity: animation.value.clamp(0.0, 1.0),
             child: child,
           ),
         );
@@ -88,13 +95,14 @@ class SweetAlert extends StatefulWidget {
     );
   }
 
-  /// Atajo para Alerta de Éxito
+  /// Alerta de Éxito
   static Future<bool?> showSuccess(
     BuildContext context, {
     required String title,
     String? message,
     String confirmBtnText = 'Entendido',
     VoidCallback? onConfirm,
+    bool barrierDismissible = true,
   }) {
     return show(
       context,
@@ -103,16 +111,18 @@ class SweetAlert extends StatefulWidget {
       message: message,
       confirmBtnText: confirmBtnText,
       onConfirm: onConfirm,
+      barrierDismissible: barrierDismissible,
     );
   }
 
-  /// Atajo para Alerta de Error
+  /// Alerta de Error
   static Future<bool?> showError(
     BuildContext context, {
     required String title,
     String? message,
     String confirmBtnText = 'Entendido',
     VoidCallback? onConfirm,
+    bool barrierDismissible = true,
   }) {
     return show(
       context,
@@ -121,16 +131,18 @@ class SweetAlert extends StatefulWidget {
       message: message,
       confirmBtnText: confirmBtnText,
       onConfirm: onConfirm,
+      barrierDismissible: barrierDismissible,
     );
   }
 
-  /// Atajo para Alerta de Advertencia
+  /// Alerta de Advertencia
   static Future<bool?> showWarning(
     BuildContext context, {
     required String title,
     String? message,
-    String confirmBtnText = 'Aceptar',
+    String confirmBtnText = 'Entendido',
     VoidCallback? onConfirm,
+    bool barrierDismissible = true,
   }) {
     return show(
       context,
@@ -139,10 +151,31 @@ class SweetAlert extends StatefulWidget {
       message: message,
       confirmBtnText: confirmBtnText,
       onConfirm: onConfirm,
+      barrierDismissible: barrierDismissible,
     );
   }
 
-  /// Atajo para Confirmación estilo SweetAlert2 (con botón Aceptar y Cancelar)
+  /// Alerta de Información
+  static Future<bool?> showInfo(
+    BuildContext context, {
+    required String title,
+    String? message,
+    String confirmBtnText = 'Aceptar',
+    VoidCallback? onConfirm,
+    bool barrierDismissible = true,
+  }) {
+    return show(
+      context,
+      type: SweetAlertType.info,
+      title: title,
+      message: message,
+      confirmBtnText: confirmBtnText,
+      onConfirm: onConfirm,
+      barrierDismissible: barrierDismissible,
+    );
+  }
+
+  /// Alerta de Confirmación con botones de Aceptar y Cancelar
   static Future<bool?> showConfirm(
     BuildContext context, {
     required String title,
@@ -150,6 +183,7 @@ class SweetAlert extends StatefulWidget {
     String confirmBtnText = 'Sí, continuar',
     String cancelBtnText = 'Cancelar',
     Color? confirmBtnColor,
+    bool barrierDismissible = false,
   }) {
     return show(
       context,
@@ -159,6 +193,7 @@ class SweetAlert extends StatefulWidget {
       confirmBtnText: confirmBtnText,
       cancelBtnText: cancelBtnText,
       confirmBtnColor: confirmBtnColor ?? AppColors.error,
+      barrierDismissible: barrierDismissible,
     );
   }
 
@@ -200,7 +235,7 @@ class _SweetAlertState extends State<SweetAlert> with SingleTickerProviderStateM
       case SweetAlertType.info:
         return const Color(0xFF3B82F6);
       case SweetAlertType.question:
-        return const Color(0xFF6366F1);
+        return const Color(0xFF8B5CF6);
     }
   }
 
@@ -228,13 +263,13 @@ class _SweetAlertState extends State<SweetAlert> with SingleTickerProviderStateM
     return ScaleTransition(
       scale: _scaleAnimation,
       child: Container(
-        width: 82,
-        height: 82,
+        width: 76,
+        height: 76,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: color.withValues(alpha: 0.12),
           border: Border.all(
-            color: color.withValues(alpha: 0.75),
+            color: color.withValues(alpha: 0.8),
             width: 3.5,
           ),
           boxShadow: [
@@ -249,7 +284,7 @@ class _SweetAlertState extends State<SweetAlert> with SingleTickerProviderStateM
           child: Icon(
             iconData,
             color: color,
-            size: 46,
+            size: 44,
           ),
         ),
       ),
@@ -260,24 +295,24 @@ class _SweetAlertState extends State<SweetAlert> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final color = _color;
     final confirmColor = widget.confirmBtnColor ?? color;
+    final screenHeight = MediaQuery.of(context).size.height;
 
     return Center(
       child: Material(
         color: Colors.transparent,
         child: Container(
-          width: 380,
-          margin: const EdgeInsets.symmetric(horizontal: 24),
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+          constraints: const BoxConstraints(maxWidth: 390),
+          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: color.withValues(alpha: 0.25),
+              color: color.withValues(alpha: 0.3),
               width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.5),
+                color: Colors.black.withValues(alpha: 0.55),
                 blurRadius: 36,
                 offset: const Offset(0, 14),
               ),
@@ -288,102 +323,121 @@ class _SweetAlertState extends State<SweetAlert> with SingleTickerProviderStateM
               ),
             ],
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // SweetAlert2 Icon
-              _buildSweetAlertIcon(),
-              const SizedBox(height: 20),
-
-              // Title
-              Text(
-                widget.title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                  letterSpacing: -0.3,
-                  height: 1.2,
-                ),
-              ),
-
-              // Message
-              if (widget.message != null && widget.message!.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  widget.message!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.textSecondary,
-                    height: 1.45,
-                  ),
-                ),
-              ],
-
-              // Custom content widget (if provided)
-              if (widget.contentWidget != null) ...[
-                const SizedBox(height: 18),
-                widget.contentWidget!,
-              ],
-
-              const SizedBox(height: 24),
-
-              // Buttons (SweetAlert2 style)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: screenHeight * 0.85),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (widget.cancelBtnText != null) ...[
-                    Expanded(
-                      child: TextButton(
-                        onPressed: widget.onCancel ?? () => Navigator.of(context).pop(false),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.textSecondary,
-                          backgroundColor: AppColors.surfaceElevated,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: const BorderSide(color: AppColors.border),
-                          ),
-                        ),
-                        child: Text(
-                          widget.cancelBtnText!,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                  // SweetAlert2 Animated Icon
+                  _buildSweetAlertIcon(),
+                  const SizedBox(height: 18),
+
+                  // Title
+                  Text(
+                    widget.title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      letterSpacing: -0.3,
+                      height: 1.25,
+                    ),
+                  ),
+
+                  // Message
+                  if (widget.message != null && widget.message!.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      widget.message!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppColors.textSecondary,
+                        height: 1.45,
                       ),
                     ),
-                    const SizedBox(width: 12),
                   ],
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: widget.onConfirm ?? () => Navigator.of(context).pop(true),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: confirmColor,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+
+                  // Custom content widget
+                  if (widget.contentWidget != null) ...[
+                    const SizedBox(height: 16),
+                    widget.contentWidget!,
+                  ],
+
+                  const SizedBox(height: 22),
+
+                  // Buttons
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (widget.cancelBtnText != null) ...[
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () {
+                              if (widget.onCancel != null) {
+                                widget.onCancel!();
+                              } else if (Navigator.of(context, rootNavigator: true).canPop()) {
+                                Navigator.of(context, rootNavigator: true).pop(false);
+                              }
+                            },
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.textSecondary,
+                              backgroundColor: AppColors.surfaceElevated,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: const BorderSide(color: AppColors.border),
+                              ),
+                            ),
+                            child: Text(
+                              widget.cancelBtnText!,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
                         ),
-                        shadowColor: confirmColor.withValues(alpha: 0.4),
-                      ),
-                      child: Text(
-                        widget.confirmBtnText,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.2,
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () {
+                            if (widget.onConfirm != null) {
+                              widget.onConfirm!();
+                            } else if (Navigator.of(context, rootNavigator: true).canPop()) {
+                              Navigator.of(context, rootNavigator: true).pop(true);
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: confirmColor,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            shadowColor: confirmColor.withValues(alpha: 0.35),
+                          ),
+                          child: Text(
+                            widget.confirmBtnText,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),

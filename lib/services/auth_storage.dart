@@ -45,7 +45,9 @@ class AuthStorage {
 
   static Future<bool> hasValidSession() async {
     final token = await getToken();
-    return token != null && token.isNotEmpty;
+    if (token == null || token.isEmpty) return false;
+    final role = (await getRole() ?? '').toUpperCase().replaceAll('ROLE_', '').trim();
+    return role == 'REPRESENTANTE' || role == 'OPERADOR';
   }
 
   static Future<void> clearSession() async {
