@@ -16,7 +16,7 @@ void main() {
     expect(find.text('Acceder al Escáner'), findsOneWidget);
   });
 
-  testWidgets('MainNavigationScreen displays footer bar with Scanner and Profile options', (WidgetTester tester) async {
+  testWidgets('MainNavigationScreen displays footer bar with Scanner and Profile options in Spanish', (WidgetTester tester) async {
     await tester.pumpWidget(
       const EventhivePassApp(
         initialIsLoggedIn: true,
@@ -27,17 +27,19 @@ void main() {
     await tester.pump();
 
     // Verify footer bar items
-    expect(find.text('Escáner'), findsOneWidget);
-    expect(find.text('Perfil'), findsOneWidget);
+    expect(find.text('Escáner'), findsWidgets);
+    expect(find.text('Perfil'), findsWidgets);
 
     // Tap on Profile tab
-    await tester.tap(find.text('Perfil'));
+    await tester.tap(find.text('Perfil').first);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 350));
 
-    // Verify Profile screen appears with image design elements
-    expect(find.text('Edit Profile'), findsOneWidget);
-    expect(find.text('Full Name'), findsOneWidget);
-    expect(find.text('SAVE CHANGES'), findsOneWidget);
+    // Verify Profile screen appears in Spanish with image design elements
+    expect(find.text('Editar Perfil'), findsOneWidget);
+    expect(find.text('Nombre Completo'), findsOneWidget);
+    expect(find.text('GUARDAR CAMBIOS'), findsOneWidget);
+    expect(find.text('Rol'), findsOneWidget);
+    expect(find.text('Operador'), findsOneWidget);
   });
 }

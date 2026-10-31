@@ -54,7 +54,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _loadProfileData() async {
-    // 1. Mostrar inmediatamente datos cacheados
     final cached = await AuthStorage.getCachedProfile();
     if (cached != null && mounted) {
       setState(() {
@@ -66,7 +65,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     try {
-      // 2. Actualizar desde la API
       final profile = await ApiService.getProfile();
       if (!mounted) return;
 
@@ -76,13 +74,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _emailController.text = profile.correo.isNotEmpty ? profile.correo : widget.userEmail;
         _phoneController.text = profile.telefono ?? '';
       });
-    } catch (_) {
-      // Ignorar si no hay conexión; se mantiene el perfil en caché
-    }
+    } catch (_) {}
   }
 
   Future<void> _pickImage(ImageSource source) async {
-    Navigator.of(context).pop(); // Cerrar bottom sheet
+    Navigator.of(context).pop();
 
     try {
       final picked = await _picker.pickImage(
@@ -100,7 +96,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (mounted) {
           AppToast.show(
             context,
-            message: 'Imagen seleccionada. Presiona "SAVE CHANGES" para aplicarla.',
+            message: 'Imagen seleccionada. Presiona "GUARDAR CAMBIOS" para aplicarla.',
             type: ToastType.info,
           );
         }
@@ -109,8 +105,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       await SweetAlert.showError(
         context,
-        title: 'Error de Selección',
-        message: 'No se pudo acceder a la imagen seleccionada. Por favor, inténtalo de nuevo.',
+        title: 'No se pudo seleccionar',
+        message: 'No fue posible acceder a la imagen seleccionada. Por favor, inténtalo de nuevo.',
       );
     }
   }
@@ -129,7 +125,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Barra superior de arrastre
                 Container(
                   width: 38,
                   height: 4,
@@ -157,7 +152,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                // Botón Cámara
+                // Tomar foto
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(10),
@@ -172,7 +167,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   title: const Text(
-                    'Tomar Foto con la Cámara',
+                    'Tomar Foto',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -180,14 +175,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   subtitle: const Text(
-                    'Abre la cámara para una nueva foto',
+                    'Abre la cámara para capturar una foto',
                     style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                   ),
                   onTap: () => _pickImage(ImageSource.camera),
                 ),
                 const SizedBox(height: 8),
 
-                // Botón Galería
+                // Galería
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(10),
@@ -210,7 +205,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   subtitle: const Text(
-                    'Selecciona una foto desde tu dispositivo',
+                    'Selecciona una imagen desde tu galería',
                     style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                   ),
                   onTap: () => _pickImage(ImageSource.gallery),
@@ -231,13 +226,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _isSaving = true);
 
     try {
-      // 1. Guardar cambios de texto (nombre y teléfono)
       final updatedProfile = await ApiService.updateProfile(
         nombre: _nameController.text,
         telefono: _phoneController.text.isNotEmpty ? _phoneController.text : null,
       );
 
-      // 2. Si se eligió una nueva imagen, subirla a Supabase Storage vía backend
       UserSession finalProfile = updatedProfile;
       if (_newAvatarFile != null) {
         finalProfile = await ApiService.uploadProfileImage(_newAvatarFile!);
@@ -252,7 +245,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       AppToast.show(
         context,
-        message: '¡Perfil actualizado exitosamente!',
+        message: '¡Perfil actualizado con éxito!',
         type: ToastType.success,
       );
     } on BadRequestException catch (e) {
@@ -267,31 +260,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      if (e.statusCode == 400) {
-        await SweetAlert.showWarning(
-          context,
-          title: 'Datos Inválidos',
-          message: ApiService.friendlyBadRequestMessage(
-            e.message,
-            defaultMsg: 'Verifica que el nombre y teléfono tengan un formato adecuado.',
-          ),
-          confirmBtnText: 'Revisar',
-        );
-      } else {
-        await SweetAlert.showError(
-          context,
-          title: 'Error al Guardar',
-          message: e.message,
-          confirmBtnText: 'Entendido',
-        );
-      }
+      await SweetAlert.showError(
+        context,
+        title: 'No se pudo guardar',
+        message: ApiService.friendlyErrorMessage(
+          e.message,
+          defaultMsg: 'Ocurrió un inconveniente al guardar los cambios. Por favor, intenta de nuevo.',
+        ),
+        confirmBtnText: 'Entendido',
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
       await SweetAlert.showError(
         context,
-        title: 'Error Inesperado',
-        message: e.toString(),
+        title: 'Ocurrió un inconveniente',
+        message: ApiService.friendlyErrorMessage(
+          e.toString(),
+          defaultMsg: 'Por favor, intenta de nuevo en unos momentos.',
+        ),
         confirmBtnText: 'Aceptar',
       );
     }
@@ -301,7 +288,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final confirm = await SweetAlert.showConfirm(
       context,
       title: '¿Cerrar Sesión?',
-      message: 'Tendrás que volver a ingresar tus credenciales para escanear boletos.',
+      message: 'Tendrás que volver a ingresar tus credenciales para acceder.',
       confirmBtnText: 'Cerrar Sesión',
       cancelBtnText: 'Cancelar',
       confirmBtnColor: AppColors.error,
@@ -319,14 +306,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final displayRole = (_profile?.rolNombre.isNotEmpty == true
+    final rawRole = (_profile?.rolNombre.isNotEmpty == true
             ? _profile!.rolNombre
             : widget.userRole ?? 'OPERADOR')
         .toUpperCase()
         .replaceAll('ROLE_', '')
         .trim();
 
-    final isRepresentante = displayRole == 'REPRESENTANTE';
+    final displayRole = rawRole == 'REPRESENTANTE'
+        ? 'Representante'
+        : (rawRole == 'OPERADOR' ? 'Operador' : rawRole);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -345,7 +334,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             : null,
         centerTitle: true,
         title: const Text(
-          'Edit Profile',
+          'Editar Perfil',
           style: TextStyle(
             color: Colors.white,
             fontSize: 19,
@@ -375,12 +364,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 const SizedBox(height: 8),
 
-                // Avatar de Perfil con borde circular y botón flotante de lápiz (idéntico a la imagen)
+                // Avatar de Perfil con borde circular y botón flotante de lápiz
                 Center(
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      // Anillo contenedor del avatar
                       Container(
                         width: 104,
                         height: 104,
@@ -403,8 +391,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           child: _buildAvatarImage(),
                         ),
                       ),
-
-                      // Badge circular ámbar con icono de lápiz para editar foto
                       Positioned(
                         bottom: 0,
                         right: 0,
@@ -441,7 +427,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 10),
 
-                // Subtexto indicador para cambiar foto
                 Center(
                   child: TextButton.icon(
                     onPressed: _showImagePickerSheet,
@@ -462,8 +447,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                // Campo 1: Full Name / Nombre Completo
-                _buildFieldLabel('Full Name'),
+                // Campo 1: Nombre Completo
+                _buildFieldLabel('Nombre Completo'),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _nameController,
@@ -488,8 +473,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 18),
 
-                // Campo 2: Email (Solo Lectura)
-                _buildFieldLabel('Email Address'),
+                // Campo 2: Correo Electrónico (Solo Lectura)
+                _buildFieldLabel('Correo Electrónico'),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _emailController,
@@ -507,8 +492,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 18),
 
-                // Campo 3: Phone Number / Teléfono
-                _buildFieldLabel('Phone Number'),
+                // Campo 3: Teléfono de Contacto
+                _buildFieldLabel('Teléfono de Contacto'),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _phoneController,
@@ -534,11 +519,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 18),
 
-                // Campo 4: Rol Asignado (Representante u Operador)
-                _buildFieldLabel('Assigned Role'),
+                // Campo 4: Rol (Solo como texto, sin editar, sin etiqueta de activo)
+                _buildFieldLabel('Rol'),
                 const SizedBox(height: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceCard,
                     borderRadius: BorderRadius.circular(14),
@@ -546,55 +531,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        isRepresentante
-                            ? Icons.military_tech_rounded
-                            : Icons.verified_user_rounded,
+                      const Icon(
+                        Icons.shield_outlined,
                         color: AppColors.primary,
-                        size: 22,
+                        size: 20,
                       ),
                       const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              displayRole,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.4,
-                              ),
-                            ),
-                            Text(
-                              isRepresentante
-                                  ? 'Acceso total de administración y check-in'
-                                  : 'Operador autorizado para validación de accesos',
-                              style: const TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: const Text(
-                          'ACTIVO',
-                          style: TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                          ),
+                      Text(
+                        displayRole,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
@@ -605,10 +553,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 if (_profile?.organizacionNombre != null &&
                     _profile!.organizacionNombre!.isNotEmpty) ...[
                   const SizedBox(height: 18),
-                  _buildFieldLabel('Organization'),
+                  _buildFieldLabel('Organización'),
                   const SizedBox(height: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceCard,
                       borderRadius: BorderRadius.circular(14),
@@ -639,7 +587,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                 const SizedBox(height: 36),
 
-                // Botón SAVE CHANGES idéntico a la imagen (botón oscuro redondeado de ancho completo)
+                // Botón GUARDAR CAMBIOS (ancho completo, estilo elegante oscuro)
                 SizedBox(
                   height: 54,
                   child: ElevatedButton(
@@ -667,7 +615,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                           )
                         : const Text(
-                            'SAVE CHANGES',
+                            'GUARDAR CAMBIOS',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
@@ -735,7 +683,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildAvatarImage() {
-    // 1. Si seleccionó un archivo local
     if (_newAvatarFile != null) {
       return Image.file(
         _newAvatarFile!,
@@ -745,7 +692,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     }
 
-    // 2. Si tiene URL en perfil remoto
     final avatarUrl = _profile?.displayAvatarUrl ?? '';
     if (avatarUrl.isNotEmpty) {
       return Image.network(
@@ -770,7 +716,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     }
 
-    // 3. Fallback inicial con iniciales o icono
     return _buildAvatarFallback();
   }
 

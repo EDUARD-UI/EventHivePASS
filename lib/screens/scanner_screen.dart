@@ -142,21 +142,15 @@ class _ScannerScreenState extends State<ScannerScreen>
             );
           }
         }
-      } else if (e.statusCode == 400) {
-        await SweetAlert.showWarning(
-          context,
-          title: 'Solicitud Inválida',
-          message: ApiService.friendlyBadRequestMessage(
-            e.message,
-            defaultMsg: 'No se pudo validar el código escaneado. Por favor intenta de nuevo.',
-          ),
-          confirmBtnText: 'Aceptar',
-        );
       } else {
         await SweetAlert.showError(
           context,
-          title: 'Error de Validación',
-          message: e.message,
+          title: 'No se pudo validar',
+          message: ApiService.friendlyErrorMessage(
+            e.message,
+            defaultMsg: 'Ocurrió un inconveniente al validar el boleto. Por favor, intenta de nuevo.',
+          ),
+          confirmBtnText: 'Aceptar',
         );
       }
       if (mounted) setState(() => _isProcessingScan = false);
@@ -164,8 +158,11 @@ class _ScannerScreenState extends State<ScannerScreen>
       if (!mounted) return;
       await SweetAlert.showError(
         context,
-        title: 'Error al Procesar',
-        message: e.toString(),
+        title: 'Ocurrió un inconveniente',
+        message: ApiService.friendlyErrorMessage(
+          e.toString(),
+          defaultMsg: 'Por favor, intenta de nuevo en unos momentos.',
+        ),
       );
       if (mounted) setState(() => _isProcessingScan = false);
     }
@@ -516,7 +513,7 @@ class _ScannerScreenState extends State<ScannerScreen>
                       onPressed: _switchCamera,
                     ),
 
-                    // Logout (if not embedded, or as quick shortcut)
+                    // Logout
                     IconButton(
                       icon: const Icon(
                         Icons.logout_rounded,
@@ -597,7 +594,7 @@ class _ScannerScreenState extends State<ScannerScreen>
                 20,
                 12,
                 20,
-                widget.isEmbeddedInNavigation ? 12 : 24,
+                widget.isEmbeddedInNavigation ? 14 : 24,
               ),
               decoration: BoxDecoration(
                 color: AppColors.surface.withValues(alpha: 0.95),
@@ -619,7 +616,6 @@ class _ScannerScreenState extends State<ScannerScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Stats Counters Row
                     Row(
                       children: [
                         Expanded(
@@ -642,8 +638,6 @@ class _ScannerScreenState extends State<ScannerScreen>
                       ],
                     ),
                     const SizedBox(height: 10),
-
-                    // Quick Action Button (Historial)
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
@@ -717,7 +711,6 @@ class _ScannerScreenState extends State<ScannerScreen>
   }
 }
 
-// Custom Painter for the Camera Cutout Overlay
 class _ScannerOverlayPainter extends CustomPainter {
   final double boxSize;
   final double borderRadius;
@@ -742,7 +735,6 @@ class _ScannerOverlayPainter extends CustomPainter {
       height: boxSize,
     );
 
-    // Full screen path minus the central scanning window
     final path = Path()
       ..addRect(Rect.fromLTWH(0, 0, size.width, size.height))
       ..addRRect(
@@ -752,7 +744,6 @@ class _ScannerOverlayPainter extends CustomPainter {
 
     canvas.drawPath(path, backgroundPaint);
 
-    // Border around scanning window
     final borderPaint = Paint()
       ..color = borderColor.withValues(alpha: 0.4)
       ..style = PaintingStyle.stroke
@@ -763,7 +754,6 @@ class _ScannerOverlayPainter extends CustomPainter {
       borderPaint,
     );
 
-    // Stylish Golden Corner Markers
     final cornerPaint = Paint()
       ..color = borderColor
       ..style = PaintingStyle.stroke
@@ -828,7 +818,6 @@ class _ScannerOverlayPainter extends CustomPainter {
   }
 }
 
-// Laser scanline painter
 class _LaserScanLinePainter extends CustomPainter {
   final double progress;
   final Color color;

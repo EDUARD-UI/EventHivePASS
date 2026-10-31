@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
@@ -47,7 +45,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       AppToast.show(
         context,
-        message: '¡Bienvenido! Has iniciado sesión correctamente',
+        message: '¡Bienvenido! Has ingresado correctamente',
         type: ToastType.success,
       );
 
@@ -59,13 +57,13 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       );
-    } on InvalidCredentialsException {
+    } on InvalidCredentialsException catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       await SweetAlert.showError(
         context,
-        title: 'Credenciales Incorrectas',
-        message: 'El correo electrónico o la contraseña ingresados son incorrectos. Por favor, verifica tus datos e inténtalo nuevamente.',
+        title: 'Datos Incorrectos',
+        message: e.message,
         confirmBtnText: 'Intentar de nuevo',
       );
     } on BadRequestException catch (e) {
@@ -73,7 +71,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _isLoading = false);
       await SweetAlert.showWarning(
         context,
-        title: 'Datos Inválidos',
+        title: 'Verifica los Datos',
         message: e.message,
         confirmBtnText: 'Revisar',
       );
@@ -84,16 +82,16 @@ class _LoginScreenState extends State<LoginScreen> {
         context,
         title: 'Acceso Restringido',
         message:
-            'Esta aplicación es de uso exclusivo para Representantes y Operadores con permiso de check-in.\n\nTu rol actual (${e.role}) no tiene autorización para ingresar a EventhivePASS.',
+            'Esta aplicación es de uso exclusivo para Representantes y Operadores autorizados.\n\nTu rol actual (${e.role}) no tiene autorización para ingresar.',
         confirmBtnText: 'Entendido',
       );
-    } on NoCheckinPermissionException {
+    } on NoCheckinPermissionException catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       await SweetAlert.showWarning(
         context,
         title: 'Permiso Denegado',
-        message: 'Tu cuenta de Operador no cuenta con el permiso requerido de "CHECK_IN" para validar boletos.\n\nSolicita a tu Representante que te active este permiso en el sistema.',
+        message: e.message,
         confirmBtnText: 'Entendido',
       );
     } on AccountDisabledException catch (e) {
@@ -105,52 +103,46 @@ class _LoginScreenState extends State<LoginScreen> {
         message: e.message,
         confirmBtnText: 'Entendido',
       );
-    } on NoInternetException {
+    } on NoInternetException catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       await SweetAlert.showInfo(
         context,
         title: 'Sin Conexión',
-        message: 'No se pudo conectar con los servidores de EventHive. Verifica tu conexión a internet o datos móviles e intenta de nuevo.',
+        message: e.message,
         confirmBtnText: 'Aceptar',
       );
-    } on ServerTimeoutException {
+    } on ServerTimeoutException catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       await SweetAlert.showWarning(
         context,
         title: 'Tiempo Agotado',
-        message: 'El servidor tardó demasiado en responder. Por favor, intenta de nuevo en unos momentos.',
+        message: e.message,
         confirmBtnText: 'Aceptar',
       );
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      if (e.statusCode == 400) {
-        await SweetAlert.showWarning(
-          context,
-          title: 'Solicitud Inválida',
-          message: ApiService.friendlyBadRequestMessage(
-            e.message,
-            defaultMsg: 'No se pudo procesar el inicio de sesión. Por favor verifica tus credenciales.',
-          ),
-          confirmBtnText: 'Entendido',
-        );
-      } else {
-        await SweetAlert.showError(
-          context,
-          title: 'Error de Inicio de Sesión',
-          message: e.message,
-          confirmBtnText: 'Entendido',
-        );
-      }
+      await SweetAlert.showError(
+        context,
+        title: 'No se pudo ingresar',
+        message: ApiService.friendlyErrorMessage(
+          e.message,
+          defaultMsg: 'Por favor verifica tus datos e inténtalo nuevamente.',
+        ),
+        confirmBtnText: 'Entendido',
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       await SweetAlert.showError(
         context,
-        title: 'Error Inesperado',
-        message: e.toString(),
+        title: 'Ocurrió un inconveniente',
+        message: ApiService.friendlyErrorMessage(
+          e.toString(),
+          defaultMsg: 'Por favor, intenta de nuevo en unos momentos.',
+        ),
         confirmBtnText: 'Entendido',
       );
     } finally {
@@ -162,21 +154,19 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-
     return Scaffold(
       backgroundColor: AppColors.background,
       body: Stack(
         children: [
-          // 1. Fondo base con gradiente radial oscuro sutil
+          // Fondo limpio con gradiente sutil elegante
           Positioned.fill(
             child: Container(
               decoration: const BoxDecoration(
                 gradient: RadialGradient(
-                  center: Alignment(0.0, -0.2),
-                  radius: 1.2,
+                  center: Alignment(0.0, -0.3),
+                  radius: 1.3,
                   colors: [
-                    Color(0xFF141A26),
+                    Color(0xFF192233),
                     AppColors.background,
                   ],
                 ),
@@ -184,15 +174,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
 
-          // 2. Hexágonos geométricos dorados ámbar vibrantes y nítidos en el fondo
-          Positioned.fill(
-            child: CustomPaint(
-              size: size,
-              painter: _HexagonBackgroundPainter(),
-            ),
-          ),
-
-          // 3. Contenido principal del Login centrado
+          // Contenido principal del Login centrado
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -208,7 +190,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Logo circular con resplandor dorado ámbar
+                        // Logo circular con brillo ámbar
                         Center(
                           child: Container(
                             width: 92,
@@ -245,7 +227,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 20),
 
-                        // Título de la App: "Event" en blanco y "HivePASS" en dorado ámbar
+                        // Título de la App
                         RichText(
                           textAlign: TextAlign.center,
                           text: const TextSpan(
@@ -453,130 +435,4 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
-}
-
-/// Dibuja múltiples hexágonos geométricos dorados ámbar muy visibles con resplandor dorado
-class _HexagonBackgroundPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    // Pinturas de resplandor (glow)
-    final glowPaintStrong = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.35)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 6.0
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
-
-    final glowPaintMedium = Paint()
-      ..color = AppColors.primaryLight.withValues(alpha: 0.28)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.5
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
-
-    // Pinturas principales nítidas y vibrantes en dorado ámbar
-    final strokeStrong = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.88)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.8;
-
-    final strokeMedium = Paint()
-      ..color = AppColors.primaryLight.withValues(alpha: 0.76)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2;
-
-    final strokeSubtle = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.52)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8;
-
-    // Relleno suave translúcido dorado ámbar
-    final fillSubtle = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.07)
-      ..style = PaintingStyle.fill;
-
-    // Nodos/puntos dorados
-    final dotPaintBright = Paint()
-      ..color = AppColors.primaryLight
-      ..style = PaintingStyle.fill;
-
-    final dotGlow = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.5)
-      ..style = PaintingStyle.fill
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-
-    // 1. Hexágono grande inferior derecho con resplandor y relleno
-    final p1 = Offset(w * 0.84, h * 0.74);
-    _drawHexagon(canvas, p1, 115, fillSubtle);
-    _drawHexagon(canvas, p1, 115, glowPaintStrong);
-    _drawHexagon(canvas, p1, 115, strokeStrong);
-
-    // 2. Hexágono anidado más pequeño dentro del inferior derecho
-    _drawHexagon(canvas, p1, 62, strokeSubtle);
-
-    // 3. Hexágono superior derecho visible
-    final p2 = Offset(w * 0.86, h * 0.17);
-    _drawHexagon(canvas, p2, 68, fillSubtle);
-    _drawHexagon(canvas, p2, 68, glowPaintMedium);
-    _drawHexagon(canvas, p2, 68, strokeMedium);
-
-    // 4. Hexágono mediano en la parte inferior izquierda
-    final p3 = Offset(w * 0.16, h * 0.82);
-    _drawHexagon(canvas, p3, 86, fillSubtle);
-    _drawHexagon(canvas, p3, 86, glowPaintMedium);
-    _drawHexagon(canvas, p3, 86, strokeStrong);
-
-    // 5. Hexágono superior izquierdo elegante
-    final p4 = Offset(w * 0.12, h * 0.24);
-    _drawHexagon(canvas, p4, 56, fillSubtle);
-    _drawHexagon(canvas, p4, 56, glowPaintMedium);
-    _drawHexagon(canvas, p4, 56, strokeMedium);
-
-    // 6. Hexágono central superior flotante
-    final p5 = Offset(w * 0.50, h * 0.08);
-    _drawHexagon(canvas, p5, 48, strokeSubtle);
-
-    // 7. Líneas de circuito geométrico conectadas
-    final linePaint = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.40)
-      ..strokeWidth = 1.4;
-
-    canvas.drawLine(Offset(w * 0.86, h * 0.23), Offset(w * 0.94, h * 0.32), linePaint);
-    canvas.drawLine(Offset(w * 0.12, h * 0.29), Offset(w * 0.05, h * 0.38), linePaint);
-    canvas.drawLine(Offset(w * 0.22, h * 0.76), Offset(w * 0.34, h * 0.76), linePaint);
-
-    // 8. Puntos y nodos dorados brillantes
-    void drawGlowDot(Offset pos, double r) {
-      canvas.drawCircle(pos, r + 2.5, dotGlow);
-      canvas.drawCircle(pos, r, dotPaintBright);
-    }
-
-    drawGlowDot(Offset(w * 0.94, h * 0.32), 3.0);
-    drawGlowDot(Offset(w * 0.05, h * 0.38), 3.0);
-    drawGlowDot(Offset(w * 0.34, h * 0.76), 3.2);
-    drawGlowDot(Offset(w * 0.46, h * 0.88), 2.5);
-    drawGlowDot(Offset(w * 0.74, h * 0.28), 2.4);
-  }
-
-  /// Traza un hexágono regular centrado en `center` con radio `radius` y orientación vertical de panal
-  void _drawHexagon(Canvas canvas, Offset center, double radius, Paint paint) {
-    final path = Path();
-    for (int i = 0; i < 6; i++) {
-      final angle = (math.pi / 3) * i - (math.pi / 2);
-      final x = center.dx + radius * math.cos(angle);
-      final y = center.dy + radius * math.sin(angle);
-
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    path.close();
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

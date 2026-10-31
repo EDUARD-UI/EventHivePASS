@@ -70,27 +70,36 @@ class ApiService {
     }
   }
 
-  /// Transforma respuestas técnicas de error 400 Bad Request en mensajes amigables y comprensibles
-  static String friendlyBadRequestMessage(String serverMessage, {String? defaultMsg}) {
-    final lower = serverMessage.toLowerCase().trim();
+  /// Transforma cualquier error técnico o de backend en un mensaje claro, amigable y comprensible,
+  /// sin mencionar códigos numéricos ni tecnicismos de servidor.
+  static String friendlyErrorMessage(String rawMessage, {String? defaultMsg}) {
+    final lower = rawMessage.toLowerCase().trim();
 
     if (lower.isEmpty ||
         lower == 'bad request' ||
+        lower.contains('internal server') ||
+        lower.contains('error interno') ||
+        lower.contains('error del servidor') ||
+        lower.contains('error de servidor') ||
+        lower.contains('500') ||
+        lower.contains('502') ||
+        lower.contains('503') ||
+        lower.contains('400') ||
         lower.contains('validation failed') ||
         lower.contains('syntax error') ||
+        lower.contains('cuerpo de la petición') ||
         lower.contains('malformed') ||
-        lower.contains('invalid request body') ||
-        lower.contains('required request body is missing')) {
+        lower.contains('invalid request')) {
       return defaultMsg ??
-          'La solicitud no pudo procesarse. Por favor verifica que los datos ingresados sean correctos.';
+          'Ocurrió un inconveniente al procesar la solicitud. Por favor, intenta de nuevo en unos momentos.';
     }
 
     if (lower.contains('telefono') || lower.contains('teléfono') || lower.contains('phone')) {
-      return 'Por favor ingresa un número de teléfono válido (ejemplo: +573001234567 o 3001234567).';
+      return 'Por favor, ingresa un número de teléfono válido.';
     }
 
     if (lower.contains('nombre') || lower.contains('name')) {
-      return 'Por favor ingresa un nombre válido (solo letras y espacios).';
+      return 'Por favor, ingresa un nombre válido.';
     }
 
     if (lower.contains('imagen') ||
@@ -98,18 +107,29 @@ class ApiService {
         lower.contains('file') ||
         lower.contains('multipart') ||
         lower.contains('format')) {
-      return 'El archivo seleccionado no es válido o supera el límite permitido (máximo 5 MB en formato JPG o PNG).';
+      return 'La imagen seleccionada no es compatible o es muy pesada. Por favor, elige una imagen JPG o PNG.';
     }
 
     if (lower.contains('correo') || lower.contains('email')) {
-      return 'Por favor ingresa un correo electrónico válido.';
+      return 'Por favor, ingresa un correo electrónico válido.';
     }
 
-    if (lower.contains('clave') || lower.contains('password') || lower.contains('contraseña')) {
-      return 'La contraseña no cumple con los requisitos del sistema.';
+    if (lower.contains('clave') || lower.contains('password') || lower.contains('contraseña') || lower.contains('credencial')) {
+      return 'El correo electrónico o la contraseña ingresados no son correctos.';
     }
 
-    return serverMessage;
+    // Limpiar códigos numéricos residuales si los hubiere
+    final clean = rawMessage
+        .replaceAll(RegExp(r'\b(4\d\d|5\d\d)\b'), '')
+        .replaceAll(RegExp(r'[\(\)]'), '')
+        .trim();
+
+    return clean.isNotEmpty ? clean : (defaultMsg ?? 'Ocurrió un inconveniente. Por favor, intenta de nuevo.');
+  }
+
+  /// Alias de compatibilidad
+  static String friendlyBadRequestMessage(String serverMessage, {String? defaultMsg}) {
+    return friendlyErrorMessage(serverMessage, defaultMsg: defaultMsg);
   }
 
   /// Autentica al usuario en el backend de EventHive
@@ -136,22 +156,19 @@ class ApiService {
       Map<String, dynamic> body = {};
       try {
         body = jsonDecode(utf8.decode(response.bodyBytes));
-      } catch (_) {
-        // En caso de que el servidor devuelva HTML u otro formato
-      }
+      } catch (_) {}
 
       final bool isSuccess = body['success'] == true;
       final String mensaje =
           (body['mensaje'] ?? body['message'] ?? body['error'] ?? '')
               .toString();
 
-      // Validación de respuestas fallidas
       if (response.statusCode < 200 ||
           response.statusCode >= 300 ||
           !isSuccess) {
         final lowerMsg = mensaje.toLowerCase();
 
-        // 401 o credenciales incorrectas
+        // Credenciales incorrectas
         if (response.statusCode == 401 ||
             (response.statusCode == 400 &&
                 (lowerMsg.contains('credencial') ||
@@ -161,49 +178,51 @@ class ApiService {
                     lowerMsg.contains('usuario no encontrado') ||
                     lowerMsg.contains('no existe')))) {
           throw InvalidCredentialsException(
-            mensaje.isNotEmpty
-                ? mensaje
-                : 'El correo electrónico o la contraseña ingresados son incorrectos.',
-          );
-        }
-
-        // 400 Bad Request genérico en login
-        if (response.statusCode == 400) {
-          throw BadRequestException(
-            friendlyBadRequestMessage(
+            friendlyErrorMessage(
               mensaje,
-              defaultMsg:
-                  'Los datos de acceso ingresados no tienen un formato válido. Por favor verifica tu correo y contraseña.',
+              defaultMsg: 'El correo electrónico o la contraseña ingresados no son correctos.',
             ),
           );
         }
 
-        // 403 Forbidden o cuenta inactiva
+        // Datos con formato inválido
+        if (response.statusCode == 400) {
+          throw BadRequestException(
+            friendlyErrorMessage(
+              mensaje,
+              defaultMsg:
+                  'Por favor verifica los datos ingresados e intenta de nuevo.',
+            ),
+          );
+        }
+
+        // Cuenta inactiva o sin permisos
         if (response.statusCode == 403 ||
             lowerMsg.contains('inactiv') ||
             lowerMsg.contains('deshabilitad') ||
             lowerMsg.contains('bloquead') ||
             lowerMsg.contains('suspendid')) {
           throw AccountDisabledException(
-            mensaje.isNotEmpty
-                ? mensaje
-                : 'Tu cuenta no tiene autorización o se encuentra inactiva.',
+            friendlyErrorMessage(
+              mensaje,
+              defaultMsg: 'Tu cuenta no tiene autorización o se encuentra inactiva.',
+            ),
           );
         }
 
-        // Error 500 u otros
+        // Cualquier otro error
         throw ApiException(
-          mensaje.isNotEmpty
-              ? mensaje
-              : 'Error de respuesta del servidor (${response.statusCode})',
+          friendlyErrorMessage(
+            mensaje,
+            defaultMsg: 'No fue posible iniciar sesión. Por favor, intenta de nuevo.',
+          ),
           statusCode: response.statusCode,
         );
       }
 
-      // Respuesta exitosa del backend
       if (body['data'] == null) {
         throw ApiException(
-          'Respuesta de autenticación incompleta del servidor.',
+          'No se pudo completar el inicio de sesión. Por favor, intenta nuevamente.',
         );
       }
 
@@ -215,7 +234,6 @@ class ApiService {
         me = await getMe(token: loginData.accessToken);
       } catch (_) {}
 
-      // Normalizar nombre de rol (eliminar prefijo ROLE_ si viene)
       final rawRole =
           (me?.rolNombre.isNotEmpty == true ? me!.rolNombre : loginData.rol)
               .trim();
@@ -224,8 +242,7 @@ class ApiService {
           .replaceAll('ROLE_', '')
           .trim();
 
-      // REGLA DE NEGOCIO OBLIGATORIA:
-      // Solo REPRESENTANTE y OPERADOR pueden acceder a EventhivePASS
+      // REGLA DE NEGOCIO OBLIGATORIA: Solo REPRESENTANTE y OPERADOR
       final bool isRepresentante = normalizedRole == 'REPRESENTANTE';
       final bool isOperador = normalizedRole == 'OPERADOR';
 
@@ -233,11 +250,10 @@ class ApiService {
         throw UnauthorizedRoleException(
           role: rawRole.isNotEmpty ? rawRole : 'Sin rol asignado',
           message:
-              'Esta aplicación es de uso exclusivo para Representantes y Operadores con permiso de check-in. Tu rol ($rawRole) no tiene autorización para acceder.',
+              'Esta aplicación es de uso exclusivo para Representantes y Operadores con permiso de check-in.',
         );
       }
 
-      // Si es OPERADOR, verificar que cuente con permiso de CHECK_IN
       if (isOperador) {
         final Set<String> permisos = {};
         _collectPermissions(body['data'], permisos);
@@ -257,12 +273,11 @@ class ApiService {
 
         if (permisos.isNotEmpty && !hasCheckin) {
           throw NoCheckinPermissionException(
-            'Tu cuenta de operador no cuenta con el permiso requerido de "CHECK_IN" para validar boletos.',
+            'Tu cuenta de operador no cuenta con el permiso requerido para validar boletos.',
           );
         }
       }
 
-      // Guardar sesión y perfil
       await AuthStorage.saveSession(loginData);
       if (me != null) {
         await AuthStorage.saveProfile(me);
@@ -274,10 +289,10 @@ class ApiService {
     } on TimeoutException {
       throw ServerTimeoutException();
     } on FormatException {
-      throw ApiException('Respuesta inesperada en formato del servidor.');
+      throw ApiException('Ocurrió un inconveniente al procesar la respuesta. Intenta de nuevo.');
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(e.toString());
+      throw ApiException(friendlyErrorMessage(e.toString()));
     }
   }
 
@@ -296,7 +311,7 @@ class ApiService {
     final token = await AuthStorage.getToken();
     if (token == null || token.isEmpty) {
       throw ApiException(
-        'Sesión no encontrada. Por favor inicia sesión nuevamente.',
+        'Tu sesión ha expirado. Por favor, inicia sesión nuevamente.',
         statusCode: 401,
       );
     }
@@ -322,18 +337,17 @@ class ApiService {
 
       final bool isSuccess = body['success'] == true;
       final String serverMessage =
-          (body['mensaje'] ??
-                  (isSuccess ? 'Boleto válido' : 'Boleto rechazado'))
+          (body['mensaje'] ?? (isSuccess ? 'Boleto válido' : 'Boleto rechazado'))
               .toString();
-      final String mensaje = response.statusCode == 400
-          ? _friendlyCheckinBadRequest(serverMessage)
-          : serverMessage;
+
+      final String mensaje = (response.statusCode >= 200 && response.statusCode < 300 && isSuccess)
+          ? serverMessage
+          : _friendlyCheckinMessage(serverMessage);
 
       String? localidad;
       String? evento;
       String? nombreComprador;
 
-      // Intentar extraer datos del boleto desde la respuesta
       if (body['data'] != null && body['data'] is Map<String, dynamic>) {
         final data = body['data'] as Map<String, dynamic>;
 
@@ -401,28 +415,28 @@ class ApiService {
     } on SocketException {
       return CheckinResult(
         isSuccess: false,
-        message: 'Sin conexión al servidor para validar el boleto',
+        message: 'No se pudo conectar a internet para validar el boleto',
         qrCode: cleanQr,
         timestamp: DateTime.now(),
       );
     } on TimeoutException {
       return CheckinResult(
         isSuccess: false,
-        message: 'Tiempo de espera agotado al validar',
+        message: 'Tiempo de espera agotado al validar. Intenta nuevamente.',
         qrCode: cleanQr,
         timestamp: DateTime.now(),
       );
     } catch (e) {
       return CheckinResult(
         isSuccess: false,
-        message: e.toString(),
+        message: friendlyErrorMessage(e.toString(), defaultMsg: 'No se pudo validar el boleto.'),
         qrCode: cleanQr,
         timestamp: DateTime.now(),
       );
     }
   }
 
-  static String _friendlyCheckinBadRequest(String serverMessage) {
+  static String _friendlyCheckinMessage(String serverMessage) {
     final message = serverMessage.toLowerCase();
     if (message.contains('ya fue') ||
         message.contains('utilizado') ||
@@ -434,23 +448,22 @@ class ApiService {
         message.contains('inválido') ||
         message.contains('invalido') ||
         message.contains('inexistente')) {
-      return 'El boleto no es válido o no fue encontrado en el sistema.';
+      return 'El boleto no es válido o no se encuentra registrado.';
     }
     if (message.contains('evento') || message.contains('pertenece')) {
-      return 'Este boleto no corresponde al evento seleccionado.';
+      return 'Este boleto no corresponde a este evento.';
     }
-    return 'No se pudo validar el boleto. Por favor verifica que el código pertenezca a la organización.';
+    return 'No se pudo validar el boleto. Por favor, verifica el código e intenta de nuevo.';
   }
 
-  /// Obtiene los datos del perfil del usuario autenticado (/api/usuarios/perfil o /api/auth/me)
+  /// Obtiene los datos del perfil del usuario autenticado
   static Future<UserSession> getProfile({String? token}) async {
     final authToken = token ?? await AuthStorage.getToken();
     if (authToken == null || authToken.isEmpty) {
-      throw ApiException('Sesión no encontrada. Inicia sesión nuevamente.', statusCode: 401);
+      throw ApiException('Tu sesión ha expirado. Inicia sesión nuevamente.', statusCode: 401);
     }
 
     try {
-      // 1. Probar endpoint específico /api/usuarios/perfil
       final uriPerfil = Uri.parse(ApiConstants.perfil);
       final response = await http
           .get(uriPerfil, headers: {'Authorization': 'Bearer $authToken'})
@@ -463,30 +476,19 @@ class ApiService {
           await AuthStorage.saveProfile(profile);
           return profile;
         }
-      } else if (response.statusCode == 400) {
-        Map<String, dynamic> body = {};
-        try {
-          body = jsonDecode(utf8.decode(response.bodyBytes));
-        } catch (_) {}
-        final msg = body['mensaje']?.toString() ?? 'Error al consultar perfil';
-        throw BadRequestException(friendlyBadRequestMessage(msg));
       }
-    } catch (e) {
-      if (e is BadRequestException) rethrow;
-    }
+    } catch (_) {}
 
-    // 2. Si /api/usuarios/perfil falla, consultar /api/auth/me como respaldo
     final me = await getMe(token: authToken);
     if (me != null) {
       await AuthStorage.saveProfile(me);
       return me;
     }
 
-    // 3. Si no hay conexión o falla, intentar perfil en caché local
     final cached = await AuthStorage.getCachedProfile();
     if (cached != null) return cached;
 
-    throw ApiException('No se pudo cargar la información del perfil.');
+    throw ApiException('No se pudo cargar la información del perfil. Intenta de nuevo.');
   }
 
   /// Actualiza los datos de texto del perfil (nombre y teléfono)
@@ -501,7 +503,7 @@ class ApiService {
 
     final token = await AuthStorage.getToken();
     if (token == null || token.isEmpty) {
-      throw ApiException('Sesión no encontrada. Inicia sesión nuevamente.', statusCode: 401);
+      throw ApiException('Tu sesión ha expirado. Inicia sesión nuevamente.', statusCode: 401);
     }
 
     try {
@@ -531,22 +533,12 @@ class ApiService {
       final String serverMessage =
           (body['mensaje'] ?? body['message'] ?? body['error'] ?? '').toString();
 
-      if (response.statusCode == 400) {
-        throw BadRequestException(
-          friendlyBadRequestMessage(
-            serverMessage,
-            defaultMsg:
-                'Los datos ingresados no son válidos. Por favor, verifica el nombre y teléfono e inténtalo de nuevo.',
-          ),
-        );
-      }
-
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiException(
-          serverMessage.isNotEmpty
-              ? serverMessage
-              : 'Error al actualizar el perfil (${response.statusCode})',
-          statusCode: response.statusCode,
+        throw BadRequestException(
+          friendlyErrorMessage(
+            serverMessage,
+            defaultMsg: 'No se pudieron guardar los cambios. Por favor revisa la información e intenta de nuevo.',
+          ),
         );
       }
 
@@ -576,26 +568,26 @@ class ApiService {
       throw ServerTimeoutException();
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(e.toString());
+      throw ApiException(friendlyErrorMessage(e.toString()));
     }
   }
 
-  /// Sube y actualiza la foto de perfil del usuario en Supabase Storage vía backend
+  /// Sube y actualiza la foto de perfil del usuario
   static Future<UserSession> uploadProfileImage(File imageFile) async {
     if (!await imageFile.exists()) {
-      throw BadRequestException('El archivo de imagen no existe o no se puede leer.');
+      throw BadRequestException('El archivo de imagen no se encuentra disponible.');
     }
 
     final fileSize = await imageFile.length();
     if (fileSize > 5 * 1024 * 1024) {
       throw BadRequestException(
-        'La imagen excede el tamaño máximo permitido de 5 MB. Por favor elige una imagen más ligera.',
+        'La imagen es muy pesada. Por favor, selecciona una imagen menor a 5 MB.',
       );
     }
 
     final token = await AuthStorage.getToken();
     if (token == null || token.isEmpty) {
-      throw ApiException('Sesión no encontrada. Inicia sesión nuevamente.', statusCode: 401);
+      throw ApiException('Tu sesión ha expirado. Inicia sesión nuevamente.', statusCode: 401);
     }
 
     try {
@@ -623,22 +615,12 @@ class ApiService {
       final String serverMessage =
           (body['mensaje'] ?? body['message'] ?? body['error'] ?? '').toString();
 
-      if (response.statusCode == 400) {
-        throw BadRequestException(
-          friendlyBadRequestMessage(
-            serverMessage,
-            defaultMsg:
-                'No se pudo subir la foto de perfil. Asegúrate de que sea un archivo JPG o PNG válido menor a 5 MB.',
-          ),
-        );
-      }
-
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiException(
-          serverMessage.isNotEmpty
-              ? serverMessage
-              : 'Error al subir la imagen (${response.statusCode})',
-          statusCode: response.statusCode,
+        throw BadRequestException(
+          friendlyErrorMessage(
+            serverMessage,
+            defaultMsg: 'No se pudo subir la foto de perfil. Por favor elige otra imagen e intenta de nuevo.',
+          ),
         );
       }
 
@@ -668,7 +650,7 @@ class ApiService {
       throw ServerTimeoutException();
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(e.toString());
+      throw ApiException(friendlyErrorMessage(e.toString()));
     }
   }
 
@@ -689,9 +671,7 @@ class ApiService {
           return UserSession.fromJson(body['data']);
         }
       }
-    } catch (_) {
-      // Ignorar error secundario
-    }
+    } catch (_) {}
     return null;
   }
 
@@ -705,9 +685,7 @@ class ApiService {
             .post(uri, headers: {'Authorization': 'Bearer $token'})
             .timeout(const Duration(seconds: 5));
       }
-    } catch (_) {
-      // Proceder con limpieza local aún si la llamada falla
-    } finally {
+    } catch (_) {} finally {
       await AuthStorage.clearSession();
     }
   }
