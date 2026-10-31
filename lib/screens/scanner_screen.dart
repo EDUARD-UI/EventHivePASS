@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+
 import '../core/theme/app_theme.dart';
 import '../models/checkin_models.dart';
 import '../services/api_service.dart';
@@ -13,18 +14,21 @@ import 'login_screen.dart';
 class ScannerScreen extends StatefulWidget {
   final String userEmail;
   final String? userRole;
+  final bool isEmbeddedInNavigation;
 
   const ScannerScreen({
     super.key,
     required this.userEmail,
     this.userRole,
+    this.isEmbeddedInNavigation = false,
   });
 
   @override
   State<ScannerScreen> createState() => _ScannerScreenState();
 }
 
-class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProviderStateMixin {
+class _ScannerScreenState extends State<ScannerScreen>
+    with SingleTickerProviderStateMixin {
   late final MobileScannerController _scannerController;
   late final AnimationController _scanLineAnimController;
 
@@ -110,6 +114,16 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
           }
         },
       );
+    } on BadRequestException catch (e) {
+      if (!mounted) return;
+      HapticFeedback.vibrate();
+      await SweetAlert.showWarning(
+        context,
+        title: 'Boleto No Válido',
+        message: e.message,
+        confirmBtnText: 'Entendido',
+      );
+      if (mounted) setState(() => _isProcessingScan = false);
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.statusCode == 401 || e.statusCode == 403) {
@@ -122,11 +136,22 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
         if (mounted) {
           await ApiService.logout();
           if (mounted) {
-            Navigator.of(context).pushReplacement(
+            Navigator.of(context).pushAndRemoveUntil(
               MaterialPageRoute(builder: (_) => const LoginScreen()),
+              (route) => false,
             );
           }
         }
+      } else if (e.statusCode == 400) {
+        await SweetAlert.showWarning(
+          context,
+          title: 'Solicitud Inválida',
+          message: ApiService.friendlyBadRequestMessage(
+            e.message,
+            defaultMsg: 'No se pudo validar el código escaneado. Por favor intenta de nuevo.',
+          ),
+          confirmBtnText: 'Aceptar',
+        );
       } else {
         await SweetAlert.showError(
           context,
@@ -190,7 +215,7 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
           maxChildSize: 0.9,
           expand: false,
           builder: (_, scrollController) {
-            final timeFormat = DateFormat('hh:mm:ss a');
+            final scanDateFormat = DateFormat('dd/MM/yyyy • hh:mm:ss a');
             return Column(
               children: [
                 Container(
@@ -203,7 +228,10 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -215,7 +243,10 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.surfaceElevated,
                           borderRadius: BorderRadius.circular(12),
@@ -268,12 +299,8 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                             final color = isSuccess
                                 ? AppColors.success
                                 : isAlreadyUsed
-                                    ? AppColors.warning
-                                    : AppColors.error;
-
-                            final localityText = item.localidad != null && item.localidad!.isNotEmpty
-                                ? item.localidad!
-                                : 'General';
+                                ? AppColors.warning
+                                : AppColors.error;
 
                             return ListTile(
                               leading: CircleAvatar(
@@ -282,14 +309,16 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                                   isSuccess
                                       ? Icons.check_circle_rounded
                                       : isAlreadyUsed
-                                          ? Icons.history_rounded
-                                          : Icons.cancel_rounded,
+                                      ? Icons.history_rounded
+                                      : Icons.cancel_rounded,
                                   color: color,
                                   size: 22,
                                 ),
                               ),
                               title: Text(
-                                'Localidad: $localityText',
+                                item.message,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14,
@@ -297,17 +326,7 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                                 ),
                               ),
                               subtitle: Text(
-                                item.message,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: color,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              trailing: Text(
-                                timeFormat.format(item.timestamp),
+                                scanDateFormat.format(item.timestamp),
                                 style: const TextStyle(
                                   color: AppColors.textMuted,
                                   fontSize: 12,
@@ -338,8 +357,11 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
     if (confirm == true) {
       await ApiService.logout();
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
+      Navigator.of(
+        context,
+      ).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
       );
     }
   }
@@ -347,7 +369,7 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
-    final scanBoxSize = (size.width * 0.72).clamp(220.0, 320.0);
+    final scanBoxSize = (size.width * 0.68).clamp(210.0, 280.0);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -398,7 +420,10 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
             right: 0,
             child: SafeArea(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
@@ -418,16 +443,19 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                       decoration: BoxDecoration(
                         color: AppColors.surface,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.5),
+                        ),
                       ),
                       padding: const EdgeInsets.all(6),
                       child: Image.asset(
                         'assets/images/logo.png',
-                        errorBuilder: (context, error, stackTrace) => const Icon(
-                          Icons.confirmation_number_rounded,
-                          color: AppColors.primary,
-                          size: 22,
-                        ),
+                        errorBuilder: (context, error, stackTrace) =>
+                            const Icon(
+                              Icons.confirmation_number_rounded,
+                              color: AppColors.primary,
+                              size: 22,
+                            ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -471,7 +499,9 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                     // Torch toggle
                     IconButton(
                       icon: Icon(
-                        _isTorchOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
+                        _isTorchOn
+                            ? Icons.flash_on_rounded
+                            : Icons.flash_off_rounded,
                         color: _isTorchOn ? AppColors.primary : Colors.white70,
                       ),
                       onPressed: _toggleTorch,
@@ -486,7 +516,7 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                       onPressed: _switchCamera,
                     ),
 
-                    // Logout
+                    // Logout (if not embedded, or as quick shortcut)
                     IconButton(
                       icon: const Icon(
                         Icons.logout_rounded,
@@ -502,17 +532,22 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
 
           // Central Instructions
           Positioned(
-            top: (size.height / 2) + (scanBoxSize / 2) + 20,
+            top: (size.height / 2) + (scanBoxSize / 2) + 14,
             left: 20,
             right: 20,
             child: Column(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
+                    color: Colors.black.withValues(alpha: 0.65),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white12),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -523,7 +558,9 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                           height: 14,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation(AppColors.primary),
+                            valueColor: AlwaysStoppedAnimation(
+                              AppColors.primary,
+                            ),
                           ),
                         )
                       else
@@ -556,10 +593,17 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
             right: 0,
             bottom: 0,
             child: Container(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                12,
+                20,
+                widget.isEmbeddedInNavigation ? 12 : 24,
+              ),
               decoration: BoxDecoration(
                 color: AppColors.surface.withValues(alpha: 0.95),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
                 border: const Border(top: BorderSide(color: AppColors.border)),
                 boxShadow: const [
                   BoxShadow(
@@ -571,6 +615,7 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
               ),
               child: SafeArea(
                 top: false,
+                bottom: !widget.isEmbeddedInNavigation,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -596,19 +641,19 @@ class _ScannerScreenState extends State<ScannerScreen> with SingleTickerProvider
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
 
                     // Quick Action Button (Historial)
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         onPressed: _showHistoryBottomSheet,
-                        icon: const Icon(Icons.history_rounded, size: 20),
+                        icon: const Icon(Icons.history_rounded, size: 19),
                         label: const Text('Historial de Escaneos'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.surfaceElevated,
                           foregroundColor: AppColors.textPrimary,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -700,7 +745,9 @@ class _ScannerOverlayPainter extends CustomPainter {
     // Full screen path minus the central scanning window
     final path = Path()
       ..addRect(Rect.fromLTWH(0, 0, size.width, size.height))
-      ..addRRect(RRect.fromRectAndRadius(scanRect, Radius.circular(borderRadius)))
+      ..addRRect(
+        RRect.fromRectAndRadius(scanRect, Radius.circular(borderRadius)),
+      )
       ..fillType = PathFillType.evenOdd;
 
     canvas.drawPath(path, backgroundPaint);
@@ -776,7 +823,8 @@ class _ScannerOverlayPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ScannerOverlayPainter oldDelegate) {
-    return oldDelegate.boxSize != boxSize || oldDelegate.borderColor != borderColor;
+    return oldDelegate.boxSize != boxSize ||
+        oldDelegate.borderColor != borderColor;
   }
 }
 

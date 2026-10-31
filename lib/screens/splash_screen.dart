@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import '../core/theme/app_theme.dart';
 import '../services/auth_storage.dart';
 import 'login_screen.dart';
-import 'scanner_screen.dart';
+import 'main_navigation_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -80,13 +80,13 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     if (!mounted || _isNavigating) return;
     _isNavigating = true;
 
-    // Transición suave hacia LoginScreen o ScannerScreen
+    // Transición suave hacia LoginScreen o MainNavigationScreen
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 600),
         pageBuilder: (context, animation, secondaryAnimation) {
           return _isLoggedIn
-              ? ScannerScreen(userEmail: _userEmail, userRole: _userRole)
+              ? MainNavigationScreen(userEmail: _userEmail, userRole: _userRole)
               : const LoginScreen();
         },
         transitionsBuilder: (context, animation, secondaryAnimation, child) {

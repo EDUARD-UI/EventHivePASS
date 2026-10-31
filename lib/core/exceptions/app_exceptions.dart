@@ -9,6 +9,13 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+/// Excepción cuando la solicitud contiene parámetros o formatos inválidos (HTTP 400 Bad Request)
+class BadRequestException extends ApiException {
+  BadRequestException([
+    super.message = 'La solicitud no pudo procesarse. Por favor, verifica la información ingresada e inténtalo de nuevo.',
+  ]) : super(statusCode: 400);
+}
+
 /// Excepción cuando las credenciales (correo o contraseña) son inválidas
 class InvalidCredentialsException extends ApiException {
   InvalidCredentialsException([super.message = 'El correo o la contraseña ingresados no son correctos.'])

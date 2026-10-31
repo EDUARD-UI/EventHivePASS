@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/login_screen.dart';
-import 'screens/scanner_screen.dart';
+import 'screens/main_navigation_screen.dart';
 import 'screens/splash_screen.dart';
 
 void main() async {
@@ -37,7 +37,7 @@ class EventhivePassApp extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget homeWidget;
     if (initialIsLoggedIn == true) {
-      homeWidget = ScannerScreen(
+      homeWidget = MainNavigationScreen(
         userEmail: userEmail ?? '',
         userRole: userRole,
       );
