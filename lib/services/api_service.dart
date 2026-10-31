@@ -74,22 +74,33 @@ class ApiService {
   /// sin mencionar códigos numéricos ni tecnicismos de servidor.
   static String friendlyErrorMessage(String rawMessage, {String? defaultMsg}) {
     final lower = rawMessage.toLowerCase().trim();
+    final normalized = lower
+        .replaceAll(_httpStatusCodePattern, '')
+        .replaceAll(RegExp(r'[^a-záéíóúñ]+'), ' ')
+        .trim();
 
-    if (lower.isEmpty ||
-        lower == 'bad request' ||
-        lower.contains('internal server') ||
-        lower.contains('error interno') ||
-        lower.contains('error del servidor') ||
-        lower.contains('error de servidor') ||
-        lower.contains('500') ||
-        lower.contains('502') ||
-        lower.contains('503') ||
-        lower.contains('400') ||
-        lower.contains('validation failed') ||
-        lower.contains('syntax error') ||
-        lower.contains('cuerpo de la petición') ||
-        lower.contains('malformed') ||
-        lower.contains('invalid request')) {
+    if (normalized.isEmpty ||
+        const {
+          'bad request',
+          'bad gateway',
+          'error',
+          'forbidden',
+          'gateway timeout',
+          'internal server error',
+          'not found',
+          'request failed',
+          'request timeout',
+          'service unavailable',
+          'unauthorized',
+          'validation failed',
+          'invalid request',
+          'malformed request',
+          'syntax error',
+          'error interno',
+          'error del servidor',
+          'error de servidor',
+        }.contains(normalized) ||
+        lower.contains('cuerpo de la petición')) {
       return defaultMsg ??
           'Ocurrió un inconveniente al procesar la solicitud. Por favor, intenta de nuevo en unos momentos.';
     }
@@ -118,19 +129,94 @@ class ApiService {
       return 'El correo electrónico o la contraseña ingresados no son correctos.';
     }
 
-    // Limpiar códigos numéricos residuales si los hubiere
     final clean = rawMessage
-        .replaceAll(RegExp(r'\b(4\d\d|5\d\d)\b'), '')
+        .replaceAll(_httpStatusCodePattern, '')
         .replaceAll(RegExp(r'[\(\)]'), '')
+        .replaceFirst(
+          RegExp(r'^\s*(?:http|error|status|código)\s*[:\-]\s*', caseSensitive: false),
+          '',
+        )
+        .replaceFirst(RegExp(r'^\s*[:\-]\s*'), '')
+        .replaceAll(RegExp(r'\s+([:,.])'), r'$1')
         .trim();
 
     return clean.isNotEmpty ? clean : (defaultMsg ?? 'Ocurrió un inconveniente. Por favor, intenta de nuevo.');
+  }
+
+  /// Conserva los mensajes útiles del backend y traduce solo respuestas HTTP genéricas.
+  static String friendlyHttpErrorMessage(
+    int statusCode,
+    String serverMessage, {
+    String? defaultMsg,
+  }) {
+    final normalized = serverMessage
+        .toLowerCase()
+        .replaceAll(_httpStatusCodePattern, '')
+        .replaceAll(RegExp(r'[^a-záéíóúñ]+'), ' ')
+        .trim();
+    const genericMessages = {
+      '',
+      'bad request',
+      'bad gateway',
+      'error',
+      'forbidden',
+      'gateway timeout',
+      'internal server error',
+      'not found',
+      'request failed',
+      'request timeout',
+      'service unavailable',
+      'unauthorized',
+      'validation failed',
+      'invalid request',
+      'malformed request',
+      'syntax error',
+    };
+
+    if (!genericMessages.contains(normalized) &&
+        !normalized.contains('error interno') &&
+        !normalized.contains('error del servidor') &&
+        !normalized.contains('error de servidor')) {
+      return friendlyErrorMessage(serverMessage, defaultMsg: defaultMsg);
+    }
+
+    switch (statusCode) {
+      case 400:
+        return defaultMsg ??
+            'No se pudo procesar la solicitud. Verifica los datos e inténtalo de nuevo.';
+      case 401:
+        return 'Tu sesión ha expirado. Inicia sesión nuevamente.';
+      case 403:
+        return defaultMsg ?? 'No tienes permiso para realizar esta acción.';
+      case 404:
+        return 'No se encontró la información solicitada.';
+      case 408:
+      case 504:
+        return 'La respuesta tardó más de lo esperado. Intenta de nuevo en unos momentos.';
+      case 409:
+        return 'Esta acción no se pudo completar porque la información cambió. Actualiza e inténtalo de nuevo.';
+      case 422:
+        return 'No se pudo procesar la información enviada. Verifica los datos e inténtalo de nuevo.';
+      case 429:
+        return 'Se realizaron demasiadas solicitudes. Espera un momento e inténtalo de nuevo.';
+      default:
+        if (statusCode >= 500) {
+          return 'El servicio no está disponible en este momento. Intenta de nuevo más tarde.';
+        }
+        return defaultMsg ??
+            'Ocurrió un inconveniente al procesar la solicitud. Intenta de nuevo.';
+    }
   }
 
   /// Alias de compatibilidad
   static String friendlyBadRequestMessage(String serverMessage, {String? defaultMsg}) {
     return friendlyErrorMessage(serverMessage, defaultMsg: defaultMsg);
   }
+
+  static final RegExp _httpStatusCodePattern = RegExp(
+    r'\b[45]\d{2}\b',
+    caseSensitive: false,
+  );
 
   /// Autentica al usuario en el backend de EventHive
   static Future<LoginResponseData> login(String correo, String clave) async {
@@ -188,7 +274,8 @@ class ApiService {
         // Datos con formato inválido
         if (response.statusCode == 400) {
           throw BadRequestException(
-            friendlyErrorMessage(
+            friendlyHttpErrorMessage(
+              response.statusCode,
               mensaje,
               defaultMsg:
                   'Por favor verifica los datos ingresados e intenta de nuevo.',
@@ -203,7 +290,8 @@ class ApiService {
             lowerMsg.contains('bloquead') ||
             lowerMsg.contains('suspendid')) {
           throw AccountDisabledException(
-            friendlyErrorMessage(
+            friendlyHttpErrorMessage(
+              response.statusCode,
               mensaje,
               defaultMsg: 'Tu cuenta no tiene autorización o se encuentra inactiva.',
             ),
@@ -212,7 +300,8 @@ class ApiService {
 
         // Cualquier otro error
         throw ApiException(
-          friendlyErrorMessage(
+          friendlyHttpErrorMessage(
+            response.statusCode,
             mensaje,
             defaultMsg: 'No fue posible iniciar sesión. Por favor, intenta de nuevo.',
           ),
@@ -337,12 +426,11 @@ class ApiService {
 
       final bool isSuccess = body['success'] == true;
       final String serverMessage =
-          (body['mensaje'] ?? (isSuccess ? 'Boleto válido' : 'Boleto rechazado'))
-              .toString();
+          (body['mensaje'] ?? body['message'] ?? body['error'] ?? '').toString();
 
       final String mensaje = (response.statusCode >= 200 && response.statusCode < 300 && isSuccess)
-          ? serverMessage
-          : _friendlyCheckinMessage(serverMessage);
+          ? (serverMessage.isEmpty ? 'Boleto válido' : serverMessage)
+          : _friendlyCheckinMessage(serverMessage, response.statusCode);
 
       String? localidad;
       String? evento;
@@ -436,8 +524,15 @@ class ApiService {
     }
   }
 
-  static String _friendlyCheckinMessage(String serverMessage) {
+  static String _friendlyCheckinMessage(String serverMessage, int statusCode) {
     final message = serverMessage.toLowerCase();
+    if (message.contains('permiso') ||
+        message.contains('autoriz') ||
+        message.contains('propietario') ||
+        message.contains('dueño') ||
+        message.contains('dueno')) {
+      return friendlyErrorMessage(serverMessage);
+    }
     if (message.contains('ya fue') ||
         message.contains('utilizado') ||
         message.contains('usado') ||
@@ -448,12 +543,20 @@ class ApiService {
         message.contains('inválido') ||
         message.contains('invalido') ||
         message.contains('inexistente')) {
-      return 'El boleto no es válido o no se encuentra registrado.';
+      return serverMessage.isEmpty
+          ? 'El boleto no es válido o no se encuentra registrado.'
+          : friendlyErrorMessage(serverMessage);
     }
     if (message.contains('evento') || message.contains('pertenece')) {
       return 'Este boleto no corresponde a este evento.';
     }
-    return 'No se pudo validar el boleto. Por favor, verifica el código e intenta de nuevo.';
+    return friendlyHttpErrorMessage(
+      statusCode,
+      serverMessage,
+      defaultMsg: statusCode == 403
+          ? null
+          : 'No se pudo validar el boleto. Por favor, verifica el código e intenta de nuevo.',
+    );
   }
 
   /// Obtiene los datos del perfil del usuario autenticado
@@ -535,9 +638,12 @@ class ApiService {
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw BadRequestException(
-          friendlyErrorMessage(
+          friendlyHttpErrorMessage(
+            response.statusCode,
             serverMessage,
-            defaultMsg: 'No se pudieron guardar los cambios. Por favor revisa la información e intenta de nuevo.',
+            defaultMsg: response.statusCode == 403
+                ? null
+                : 'No se pudieron guardar los cambios. Por favor revisa la información e intenta de nuevo.',
           ),
         );
       }
@@ -617,9 +723,12 @@ class ApiService {
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw BadRequestException(
-          friendlyErrorMessage(
+          friendlyHttpErrorMessage(
+            response.statusCode,
             serverMessage,
-            defaultMsg: 'No se pudo subir la foto de perfil. Por favor elige otra imagen e intenta de nuevo.',
+            defaultMsg: response.statusCode == 403
+                ? null
+                : 'No se pudo subir la foto de perfil. Por favor elige otra imagen e intenta de nuevo.',
           ),
         );
       }
